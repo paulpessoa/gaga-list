@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { verifyAlexaRequest } from '@/lib/alexa/verify-request';
 import { cleanName, formatBRL, joinPt, pickCandidate, resolveList, type AlexaList } from '@/lib/alexa/speech';
+import { chargeCredits } from '@/lib/agent/server';
+import { SettingsService } from '@/services/settings.service';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +16,8 @@ const openai = new OpenAI({
 });
 
 const MAX_ITEMS_SPOKEN = 10;
+const ALEXA_MODEL = "gpt-4o-mini";
+const NO_CREDITS_SPEECH = "Seus grãos de inteligência artificial acabaram. Abra o aplicativo Gaga List para recarregar e depois tente de novo.";
 
 // Schema Zod para forçar a saída estruturada do LLM
 const AlexaIntentSchema = z.object({
@@ -67,7 +71,7 @@ type SessionState = {
  */
 async function processUserUtterance(rawText: string, listTitles: string[]): Promise<ParsedAlexaIntent> {
   const completion = await openai.chat.completions.create({
-    model: "gpt-4o-mini", // Baixa latência é obrigatória para a Alexa (máx 8s)
+    model: ALEXA_MODEL, // Baixa latência é obrigatória para a Alexa (máx 8s)
     temperature: 0,
     messages: [
       {
@@ -219,6 +223,11 @@ export async function POST(req: Request) {
       intentData = pending.intent;
       chosenList = lists.find((l) => l.id === pendingChoice.id) || pendingChoice;
     } else {
+      // Só cobra quando o LLM vai ser chamado; sem saldo, nem chama
+      const cost = SettingsService.getAICosts().cost_agent;
+      if (!(await chargeCredits(supabase, USER_ID, cost, "alexa", ALEXA_MODEL))) {
+        return respondWithAlexa(NO_CREDITS_SPEECH, true);
+      }
       intentData = await processUserUtterance(rawText, lists.map((l) => l.title));
     }
     const defaultList = await defaultListPromise;

@@ -160,6 +160,9 @@ Amazon ─▶ POST /api/alexa/token (HTTP Basic client_id:secret)
 | "quanto deu a lista" | "O total da lista Mercado é 52 reais e 30 centavos" |
 | "ajuda" | Exemplos de comandos |
 | Sem conta vinculada | Fala e manda o card **LinkAccount** para o app da Alexa |
+| Sem grãos suficientes | Não chama o GPT, avisa que os grãos acabaram, manda abrir o app para recarregar e encerra |
+
+**Custo:** cada frase que passa pelo GPT gasta `cost_agent` grãos (padrão 1, `NEXT_PUBLIC_COST_AGENT`) e grava `ai_usage_logs` com `feature = 'alexa'`. Intents nativas (ajuda, parar, cancelar, fallback), abertura da skill, resposta ao "de qual lista?" e requisições inválidas ou sem assinatura não cobram. O débito usa `chargeCredits` (compare-and-set no saldo, sem migration).
 
 Ações que o LLM reconhece: `ADD_ITEM`, `CHECK_ITEM`, `UNCHECK_ITEM`, `REMOVE_ITEM`, `UPDATE_ITEM` (preço, quantidade, unidade, categoria, renomear, mover), `LIST_ITEMS`, `CALCULATE_TOTAL`, `SEARCH_ITEM`, `UNDO_ACTION` (por enquanto só explica), `END_SESSION` e `UNKNOWN`.
 
