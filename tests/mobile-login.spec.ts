@@ -1,11 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+const EMAIL = process.env.TEST_USER_EMAIL ?? '';
+const PASSWORD = process.env.TEST_USER_PASSWORD ?? '';
+
 test.use({
   viewport: { width: 390, height: 844 }, // iPhone 12/13/14 size
   userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0.3 Mobile/15E148 Safari/604.1',
 });
 
 test('Mobile Login Flow', async ({ page, context }) => {
+  test.skip(!EMAIL || !PASSWORD, 'Defina TEST_USER_EMAIL e TEST_USER_PASSWORD para rodar este fluxo.');
+
   page.on('console', msg => console.log('PAGE LOG:', msg.text()));
   page.on('pageerror', err => console.log('PAGE ERROR:', err.message));
 
@@ -44,8 +49,8 @@ test('Mobile Login Flow', async ({ page, context }) => {
   const passwordInput = page.locator('input[type="password"]');
   await passwordInput.waitFor({ state: 'visible' });
   
-  await emailInput.fill('baba@baba.com');
-  await passwordInput.fill('123');
+  await emailInput.fill(EMAIL);
+  await passwordInput.fill(PASSWORD);
   
   // 5. Submit login
   const loginButton = page.getByRole('button', { name: /Entrar/i });

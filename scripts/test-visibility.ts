@@ -5,6 +5,13 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY! // Precisa ser
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
+// E-mail do perfil a diagnosticar, informado por variável de ambiente.
+const TARGET_EMAIL = process.env.TEST_USER_EMAIL ?? ""
+if (!TARGET_EMAIL) {
+  console.error("Defina TEST_USER_EMAIL com o e-mail do perfil a diagnosticar.")
+  process.exit(1)
+}
+
 async function testVisibility() {
   console.log("--- DIAGNÓSTICO DE VISIBILIDADE ---")
 
@@ -12,7 +19,7 @@ async function testVisibility() {
   const { data: paul } = await supabase
     .from("profiles")
     .select("id, email")
-    .eq("email", "paulmspessoa@gmail.com")
+    .eq("email", TARGET_EMAIL)
     .single()
 
   if (!paul) {

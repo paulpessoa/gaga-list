@@ -3,9 +3,12 @@ import fs from 'fs'
 import path from 'path'
 import fetch from 'node-fetch'
 import dotenv from 'dotenv'
+import { requireTestCredentials } from './test-credentials'
 import FormData from 'form-data'
 
 dotenv.config({ path: '.env' })
+
+const { email: TEST_EMAIL, password: TEST_PASSWORD } = requireTestCredentials()
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -17,8 +20,8 @@ async function testVoiceFlow() {
 
   // 1. Login
   const { data: { session }, error: loginError } = await supabase.auth.signInWithPassword({
-    email: 'paulmspessoa@gmail.com',
-    password: 'paulmspessoa@gmail.com'
+    email: TEST_EMAIL,
+    password: TEST_PASSWORD
   })
 
   if (loginError || !session) {

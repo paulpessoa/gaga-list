@@ -1,9 +1,11 @@
 import { test, expect } from "@playwright/test"
 
-const EMAIL = process.env.TEST_USER_EMAIL || "baba@baba.com"
-const PASSWORD = process.env.TEST_USER_PASSWORD || "123"
+const EMAIL = process.env.TEST_USER_EMAIL ?? ""
+const PASSWORD = process.env.TEST_USER_PASSWORD ?? ""
 
 test.describe("Gaga List - E2E Flow Validation", () => {
+  test.skip(!EMAIL || !PASSWORD, "Defina TEST_USER_EMAIL e TEST_USER_PASSWORD para rodar este fluxo.")
+
   test.beforeEach(async ({ page }) => {
     // 1. Authentication Flow
     await page.goto("/")

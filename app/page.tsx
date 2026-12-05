@@ -241,10 +241,12 @@ function LandingContent() {
     }
     checkUserAndInvite()
 
+    // Versões antigas guardavam a senha em texto puro no navegador. Apaga o que ficou salvo;
+    // "Lembrar-me" agora guarda só o e-mail, e a sessão continua a cargo do Supabase Auth.
+    localStorage.removeItem("remembered_password")
+
     const savedEmail = localStorage.getItem("remembered_email")
-    const savedPassword = localStorage.getItem("remembered_password")
     if (savedEmail) setEmail(savedEmail)
-    if (savedPassword) setPassword(savedPassword)
   }, [supabase.auth, router])
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -252,12 +254,11 @@ function LandingContent() {
     setIsLoading(true)
     setMessage("")
 
+    // Nunca guardar a senha no navegador: "Lembrar-me" só preenche o e-mail na próxima visita.
     if (rememberMe) {
       localStorage.setItem("remembered_email", email)
-      localStorage.setItem("remembered_password", password)
     } else {
       localStorage.removeItem("remembered_email")
-      localStorage.removeItem("remembered_password")
     }
 
     try {

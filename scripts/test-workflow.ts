@@ -1,8 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+import { requireTestCredentials } from './test-credentials';
 
-// Configurações extraídas do seu projeto
-const SUPABASE_URL = 'https://qcejgeazpduqpnsakqvn.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjZWpnZWF6cGR1cXBuc2FrcXZuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM4MTA1NDgsImV4cCI6MjA4OTM4NjU0OH0.OluJEqrAOs5EURWkDW6AcX1BGyHjXrXYUKDtcWzThG0';
+dotenv.config({ path: '.env.local' });
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const { email: TEST_EMAIL, password: TEST_PASSWORD } = requireTestCredentials();
+// E-mail convidado no teste de colaboração; use um endereço seu ou fictício.
+const INVITE_EMAIL = process.env.TEST_INVITE_EMAIL ?? 'convidado@example.com';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -11,20 +17,10 @@ async function runTests() {
 
   // 1. Autenticação
   console.log('\n🔐 Teste 1: Autenticação');
-  let authResult = await supabase.auth.signInWithPassword({
-    email: 'paulmspessoa@gmail.com',
-    password: 'paulmspessoa@gmai.com',
+  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    email: TEST_EMAIL,
+    password: TEST_PASSWORD,
   });
-
-  if (authResult.error) {
-    console.log('⚠️ Falha com a primeira senha, tentando com @gmail.com...');
-    authResult = await supabase.auth.signInWithPassword({
-      email: 'paulmspessoa@gmail.com',
-      password: 'paulmspessoa@gmail.com',
-    });
-  }
-
-  const { data: authData, error: authError } = authResult;
 
   if (authError) {
     console.error('❌ Erro na autenticação:', authError.message);
@@ -76,13 +72,13 @@ async function runTests() {
   console.log('✅ Item criado:', itemData.name, `(Quantidade: ${itemData.quantity})`);
 
   // 4. Convidar Colaborador
-  console.log('\n📧 Teste 4: Convidar colaborador (contatoismaela@gmail.com)');
+  console.log(`\n📧 Teste 4: Convidar colaborador (${INVITE_EMAIL})`);
   
   // Primeiro tentamos ver se o perfil existe
   const { data: profileData } = await supabase
     .from('profiles')
     .select('id')
-    .eq('email', 'contatoismaela@gmail.com')
+    .eq('email', INVITE_EMAIL)
     .maybeSingle();
 
   if (profileData) {
@@ -111,7 +107,7 @@ async function runTests() {
       .from('pending_invitations')
       .insert({
         list_id: listId,
-        email: 'contatoismaela@gmail.com',
+        email: INVITE_EMAIL,
         invited_by: authData.user?.id
       });
 
@@ -122,7 +118,7 @@ async function runTests() {
         console.error('❌ Erro ao registrar convite pendente:', pendingError.message);
       }
     } else {
-      console.log('✅ Convite pendente registrado para contatoismaela@gmail.com');
+      console.log(`✅ Convite pendente registrado para ${INVITE_EMAIL}`);
     }
   }
 
