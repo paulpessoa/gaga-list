@@ -3,6 +3,58 @@ import { supabaseServerClient } from '@/lib/supabase/server';
 import { List, InsertList } from '@/types';
 
 /**
+ * Limite de convites pendentes por lista.
+ * Por quê: cada convite dispara um e-mail do Supabase Auth. Sem teto, uma conta
+ * com acesso a uma lista poderia usar o app para mandar e-mails em massa.
+ */
+export const MAX_PENDING_INVITES_PER_LIST = 20;
+
+/**
+ * Erro de regra de negócio da gestão de colaboradores, com o status HTTP que a
+ * rota deve devolver. Assim a rota não precisa adivinhar o status pelo texto.
+ */
+export class CollaboratorServiceError extends Error {
+  constructor(message: string, readonly status: 403 | 404 | 409 | 429) {
+    super(message);
+    this.name = 'CollaboratorServiceError';
+  }
+}
+
+/**
+ * Confirma que o usuário logado enxerga a lista (dono ou colaborador).
+ *
+ * Por quê: as operações de colaboradores usam o client service_role (que ignora
+ * RLS) para buscar perfil por e-mail, gravar convites e remover membros. Antes de
+ * qualquer uma delas, a pertença à lista é conferida com o client da sessão do
+ * usuário, então quem decide se a lista é visível é a RLS de `lists`
+ * ("Lists: Owner access" e "Lists: Collab read").
+ *
+ * @param supabase client da sessão do usuário (createClient), nunca o service_role
+ * @param listId lista alvo
+ * @param userId id do usuário já verificado por supabase.auth.getUser()
+ * @returns `{ isOwner }` quando o usuário tem acesso
+ * @throws CollaboratorServiceError 404 quando a lista não existe ou não é visível
+ */
+async function assertListAccess(
+  supabase: any,
+  listId: string,
+  userId: string
+): Promise<{ isOwner: boolean }> {
+  const { data: list, error } = await supabase
+    .from('lists')
+    .select('id, owner_id')
+    .eq('id', listId)
+    .maybeSingle();
+
+  // 404 em vez de 403 para não revelar se a lista existe.
+  if (error || !list) {
+    throw new CollaboratorServiceError('Lista não encontrada', 404);
+  }
+
+  return { isOwner: list.owner_id === userId };
+}
+
+/**
  * Serviço para gerenciamento de Listas de Compras.
  * Toda a lógica de comunicação com o banco de dados fica isolada aqui.
  */
@@ -132,7 +184,14 @@ export const ListsService = {
     if (error) throw new Error(`Erro ao restaurar lista: ${error.message}`);
   },
 
-  async getCollaborators(supabase: any, listId: string) {
+  /**
+   * Lista dono, colaboradores e convites pendentes de uma lista.
+   * Os convites pendentes vêm pelo service_role (a RLS de pending_invitations só
+   * mostra ao dono), por isso o acesso à lista é conferido antes.
+   */
+  async getCollaborators(supabase: any, listId: string, userId: string) {
+    await assertListAccess(supabase, listId, userId);
+
     // 1. Buscar a lista para identificar o dono
     const { data: listInfo, error: listError } = await supabase
       .from('lists')
@@ -198,17 +257,21 @@ export const ListsService = {
     return [...ownerAsCollab, ...formattedReal, ...formattedPending];
   },
 
-  async addCollaborator(supabase: any, listId: string, email: string) {
-    // Verifica se o usuário tem acesso à lista usando o client autenticado
-    const { data: list, error: listError } = await supabase
-      .from('lists')
-      .select('id')
-      .eq('id', listId)
-      .single();
-      
-    if (listError || !list) throw new Error('Acesso negado à lista');
+  /**
+   * Adiciona como editor um usuário que já tem conta.
+   * Dono e colaboradores podem adicionar (crescimento viral, ver migration
+   * 20260321153000_viral_sharing_fix.sql); o acesso à lista é conferido antes.
+   *
+   * @param supabase client da sessão do usuário
+   * @param listId lista alvo
+   * @param email e-mail já validado e normalizado pela rota
+   * @param userId id do usuário logado, já verificado
+   */
+  async addCollaborator(supabase: any, listId: string, email: string, userId: string) {
+    await assertListAccess(supabase, listId, userId);
 
-    // Primeiro, busca o usuário pelo email
+    // Busca por e-mail precisa do service_role: a RLS de profiles só mostra
+    // colegas de lista, e o convidado ainda não é colega.
     const { data: profiles, error: profileError } = await supabaseServerClient
       .from('profiles')
       .select('id')
@@ -216,7 +279,7 @@ export const ListsService = {
       .single();
 
     if (profileError || !profiles) {
-      throw new Error('USUARIO_NAO_ENCONTRADO');
+      throw new CollaboratorServiceError('USUARIO_NAO_ENCONTRADO', 404);
     }
 
     const { data, error } = await supabaseServerClient
@@ -231,7 +294,7 @@ export const ListsService = {
 
     if (error) {
       if (error.code === '23505') {
-        throw new Error('Este usuário já é colaborador desta lista');
+        throw new CollaboratorServiceError('Este usuário já é colaborador desta lista', 409);
       }
       throw new Error(`Erro ao adicionar colaborador: ${error.message}`);
     }
@@ -240,44 +303,93 @@ export const ListsService = {
   },
 
   /**
-   * Envia um convite oficial do Supabase Auth para um novo usuário e registra o convite pendente.
+   * Envia um convite oficial do Supabase Auth para quem ainda não tem conta e
+   * registra o convite pendente (o trigger de referral vincula a pessoa à lista
+   * quando ela cria a conta).
+   *
+   * Por quê da ordem: o convite pendente é gravado antes do e-mail. Assim um
+   * convite repetido para o mesmo e-mail cai na UNIQUE (list_id, email) e não
+   * dispara outro e-mail; se o envio falhar, o registro é desfeito.
+   *
+   * @param supabase client da sessão do usuário (para conferir acesso via RLS)
+   * @param listId lista alvo
+   * @param email e-mail já validado e normalizado pela rota
+   * @param invitedBy id do usuário logado, já verificado; vai para invited_by
    */
-  async inviteUser(email: string, listId: string) {
-    // 1. Enviar o convite oficial via Auth
-    const { data: inviteData, error: inviteError } = await supabaseServerClient.auth.admin.inviteUserByEmail(email);
-    
-    if (inviteError) {
-      throw new Error(`Erro ao enviar convite: ${inviteError.message}`);
+  async inviteUser(supabase: any, listId: string, email: string, invitedBy: string) {
+    await assertListAccess(supabase, listId, invitedBy);
+
+    // Teto de convites pendentes por lista (proteção contra envio em massa).
+    const { count, error: countError } = await supabaseServerClient
+      .from('pending_invitations')
+      .select('id', { count: 'exact', head: true })
+      .eq('list_id', listId);
+
+    if (countError) {
+      throw new Error(`Erro ao verificar convites pendentes: ${countError.message}`);
+    }
+    if ((count ?? 0) >= MAX_PENDING_INVITES_PER_LIST) {
+      throw new CollaboratorServiceError(
+        `Esta lista já tem ${MAX_PENDING_INVITES_PER_LIST} convites pendentes. Remova algum antes de convidar outra pessoa.`,
+        429
+      );
     }
 
-    // 2. Registrar o convite pendente para vinculação automática
+    // 1. Registrar o convite pendente. service_role porque a RLS de
+    // pending_invitations só deixa o dono gravar, e colaboradores também convidam.
     const { error: pendingError } = await supabaseServerClient
       .from('pending_invitations')
       .insert({
         list_id: listId,
-        email: email,
-        invited_by: (await supabaseServerClient.auth.getUser()).data.user?.id
+        email,
+        invited_by: invitedBy
       } as any);
 
-    if (pendingError && pendingError.code !== '23505') {
-      console.error('Erro ao registrar convite pendente:', pendingError.message);
+    if (pendingError) {
+      if (pendingError.code === '23505') {
+        throw new CollaboratorServiceError('Já existe um convite pendente para este e-mail nesta lista', 409);
+      }
+      throw new Error(`Erro ao registrar convite pendente: ${pendingError.message}`);
     }
-    
+
+    // 2. Enviar o convite oficial via Auth
+    const { data: inviteData, error: inviteError } = await supabaseServerClient.auth.admin.inviteUserByEmail(email);
+
+    if (inviteError) {
+      // Desfaz o pendente para a pessoa poder tentar de novo.
+      await supabaseServerClient
+        .from('pending_invitations')
+        .delete()
+        .eq('list_id', listId)
+        .eq('email', email);
+      throw new Error(`Erro ao enviar convite: ${inviteError.message}`);
+    }
+
     return inviteData;
   },
 
-  async removeCollaborator(supabase: any, listId: string, userId: string) {
-    // Verifica se o usuário tem acesso à lista usando o client autenticado
-    const { data: list, error: listError } = await supabase
-      .from('lists')
-      .select('id')
-      .eq('id', listId)
-      .single();
-      
-    if (listError || !list) throw new Error('Acesso negado à lista');
+  /**
+   * Remove um colaborador ou um convite pendente (`pending-<email>`).
+   *
+   * Regras (as mesmas da policy "Collab: Delete self or owner delete any" e do
+   * share-modal, que só mostra o botão de remover para o dono):
+   * - o dono remove qualquer colaborador e qualquer convite pendente;
+   * - um colaborador só pode remover a si mesmo (sair da lista).
+   *
+   * @param supabase client da sessão do usuário
+   * @param listId lista alvo
+   * @param targetUserId colaborador a remover, ou `pending-<email>`
+   * @param userId id do usuário logado, já verificado
+   */
+  async removeCollaborator(supabase: any, listId: string, targetUserId: string, userId: string) {
+    const { isOwner } = await assertListAccess(supabase, listId, userId);
 
-    if (userId.startsWith('pending-')) {
-      const email = userId.replace('pending-', '');
+    if (targetUserId.startsWith('pending-')) {
+      if (!isOwner) {
+        throw new CollaboratorServiceError('Apenas o dono da lista pode cancelar convites', 403);
+      }
+
+      const email = targetUserId.replace('pending-', '');
       const { error } = await supabaseServerClient
         .from('pending_invitations')
         .delete()
@@ -288,11 +400,15 @@ export const ListsService = {
       return true;
     }
 
+    if (!isOwner && targetUserId !== userId) {
+      throw new CollaboratorServiceError('Apenas o dono da lista pode remover outros membros', 403);
+    }
+
     const { error } = await supabaseServerClient
       .from('list_collaborators')
       .delete()
       .eq('list_id', listId)
-      .eq('user_id', userId);
+      .eq('user_id', targetUserId);
 
     if (error) {
       throw new Error(`Erro ao remover colaborador: ${error.message}`);
