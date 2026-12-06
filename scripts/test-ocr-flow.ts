@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import fetch from 'node-fetch'
 import dotenv from 'dotenv'
+import { requireTestCredentials } from './test-credentials'
 
 dotenv.config({ path: '.env.local' })
 dotenv.config({ path: '.env' })
@@ -10,8 +11,7 @@ dotenv.config({ path: '.env' })
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
-const TEST_EMAIL = process.env.TEST_USER_EMAIL || 'paulmspessoa@gmail.com'
-const TEST_PASSWORD = process.env.TEST_USER_PASSWORD || 'paulmspessoa@gmail.com'
+const { email: TEST_EMAIL, password: TEST_PASSWORD } = requireTestCredentials()
 
 async function testOCRFlow() {
   console.log('🧪 [STAFF AUDIT] Testando Fluxo: OCR -> Lista')

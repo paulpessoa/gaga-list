@@ -6,6 +6,13 @@ const FormData = require('form-data');
 
 dotenv.config({ path: '.env' });
 
+const TEST_EMAIL = process.env.TEST_USER_EMAIL;
+const TEST_PASSWORD = process.env.TEST_USER_PASSWORD;
+if (!TEST_EMAIL || !TEST_PASSWORD) {
+  console.error('Defina TEST_USER_EMAIL e TEST_USER_PASSWORD no .env (veja .env.example).');
+  process.exit(1);
+}
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -16,8 +23,8 @@ async function testVoiceFlow() {
 
   // 1. Login
   const { data: { session }, error: loginError } = await supabase.auth.signInWithPassword({
-    email: 'paulmspessoa@gmail.com',
-    password: 'paulmspessoa@gmail.com'
+    email: TEST_EMAIL,
+    password: TEST_PASSWORD
   });
 
   if (loginError || !session) {

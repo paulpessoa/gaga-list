@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import * as dotenv from 'dotenv'
+import { requireTestCredentials } from './test-credentials'
 import path from 'path'
 import fetch from 'node-fetch'
 
@@ -10,8 +11,7 @@ dotenv.config({ path: path.join(process.cwd(), '.env') })
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
-const TEST_EMAIL = process.env.TEST_USER_EMAIL || 'paulmspessoa@gmail.com'
-const TEST_PASSWORD = process.env.TEST_USER_PASSWORD || 'paulmspessoa@gmail.com'
+const { email: TEST_EMAIL, password: TEST_PASSWORD } = requireTestCredentials()
 
 async function testRecipeToListFlow() {
   console.log('🧪 [STAFF AUDIT] Testando Fluxo: Receita -> Lista')

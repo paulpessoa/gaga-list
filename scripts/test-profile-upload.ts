@@ -1,13 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
+import { requireTestCredentials } from './test-credentials';
 
-// Configurações do projeto
-const SUPABASE_URL = 'https://qcejgeazpduqpnsakqvn.supabase.co';
-const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjZWpnZWF6cGR1cXBuc2FrcXZuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM4MTA1NDgsImV4cCI6MjA4OTM4NjU0OH0.OluJEqrAOs5EURWkDW6AcX1BGyHjXrXYUKDtcWzThG0';
+dotenv.config({ path: '.env.local' });
 
-const TEST_EMAIL = 'paulmspessoa@gmail.com';
-const TEST_PASSWORD = 'paulmspessoa@gmail.com';
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+const { email: TEST_EMAIL, password: TEST_PASSWORD } = requireTestCredentials();
 
 async function testProfileUpload() {
   console.log('🚀 Iniciando teste de upload de perfil...');
