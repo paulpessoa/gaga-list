@@ -1,65 +1,95 @@
-# 🧺 GagaList | AI-Powered Smart Grocery Shopping
+# GagaList
 
-[![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.0-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-Database-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com/)
-[![Vercel](https://img.shields.io/badge/Vercel-Deploy-000000?style=flat-square&logo=vercel)](https://vercel.com/)
+Shared grocery lists for people who shop together. Lists sync in real time between family members, and AI turns a photo, a voice note or a recipe into list items.
 
-**GagaList** é um Progressive Web App (PWA) de alto padrão, desenvolvido com foco em performance extrema e experiência mobile-first. Ele transforma listas de compras em ferramentas inteligentes usando IA e sincronização em tempo real. 
+[Live app](https://gaga-list.vercel.app) · [Demo video (YouTube Shorts)](https://youtube.com/shorts/-s8xaNOKgGY) · [System design](docs/SYSTEM_DESIGN.md) · [Leia em português](README.pt-BR.md)
 
-> [!NOTE]
-> **O Porquê do Projeto:** O GagaList nasceu de uma necessidade real: ajudar a mim e minha esposa a fazermos compras de forma mais rápida e organizada. É um produto construído para ser usado no dia a dia, resolvendo problemas reais de logística doméstica com tecnologia de ponta.
+| Desktop | Mobile |
+|---|---|
+| ![Landing page on desktop](docs/screenshots/desktop.png) | ![Landing page on mobile](docs/screenshots/mobile.png) |
 
----
+## What it is and who it is for
 
-## 📺 Demo Video
-> [!IMPORTANT]
-> Assista ao vídeo de demonstração capturado diretamente do smartphone para ver a fluidez, os feedbacks hápticos e as features de IA em ação:
-> **[GagaList - Assista no YouTube Shorts](https://youtube.com/shorts/-s8xaNOKgGY)**
+GagaList started as a tool for the author's own household: two people buying groceries for the same home, tired of keeping the list in a chat thread. It is a Progressive Web App (installable on Android, iOS and desktop) with:
 
----
+- **Shared lists in real time.** Owners invite collaborators by link or QR code. Item changes, a per-list chat and "nudge" push notifications reach everyone on the list.
+- **"Cadê Tu?" map.** Optional live location of the people shopping on the same list, using Supabase Realtime presence and Leaflet.
+- **AI input.** Photo of a handwritten list or a flyer (OCR and vision), voice transcription, recipe ideas from what is already on the list, and item suggestions.
+- **Conversational assistant.** A chat (and a real-time voice mode) that reads and edits lists through function calling.
+- **Credits.** AI features spend credits ("grãos"). New users get a starting balance, inviting someone who signs up adds more, and packs can be bought through Stripe Checkout.
+- **Other entry points.** An Alexa skill and an MCP server (Cloudflare Worker) let voice assistants and AI clients such as Claude manage the same lists.
+- **Admin panel** at `/admin` with usage, AI cost and curation views, guarded on the server.
 
-## 💎 Diferenciais Técnicos & Inovação
+The interface is in Brazilian Portuguese.
 
-Para este projeto, não apenas empilhei tecnologias, mas explorei soluções de engenharia para otimizar custo e UX:
+## Stack
 
-- **Computer Vision (OCR IA):** Extração inteligente de itens a partir de fotos de listas de papel ou encartes usando GPT-4o-mini.
-- **Transcrição de Áudio Híbrida (Token Saver):** Implementei o reconhecimento de voz nativo do browser (`Web Speech API`) para processar a fala localmente, economizando milhares de tokens de APIs de transcrição e garantindo latência zero. A IA entra apenas para a estruturação semântica do texto.
-- **Maps API & GPS Radar:** Recurso "Cadê Tu?" que permite ver a localização em tempo real de colaboradores dentro do mercado via Mapas, facilitando a dinâmica de compras em dupla.
-- **Convites via QR Code:** Sistema de "onboarding instantâneo" para novos colaboradores.
-- **Criação de Listas Multi-Modal:** Gere listas completas a partir de áudio, imagens ou arquivos.
+| Layer | Technology |
+|---|---|
+| Web app | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Framer Motion |
+| Server state | TanStack Query |
+| Backend | Next.js route handlers on Vercel, Supabase (Postgres, Auth, Realtime, Storage, Row Level Security) |
+| AI | Google Gemini (main provider, including the Live API for voice), OpenAI (fallback for the assistant and the Alexa intent parser) |
+| Payments | Stripe Checkout and webhooks |
+| PWA and push | `@ducanh2912/next-pwa`, custom service worker in `worker/`, Web Push with VAPID |
+| Integrations | Alexa custom skill (`app/api/alexa`), MCP server on Cloudflare Workers (`gagalist-mcp-worker/`) |
+| Tests | Playwright end-to-end specs in `tests/` |
 
----
+## Running locally
 
-## 🛠️ Developer's Secret Sauce
+Requirements: Node.js 20 or newer and a Supabase project.
 
-A velocidade e profundidade técnica deste projeto foram aceleradas pelo uso de ferramentas experimentais e de automação de agentes que testei e validei:
-- **Google Stitch & Antigravity:** Orquestração de agentes para aceleração de desenvolvimento.
-- **Supabase MCP & MCP DevTools:** Gerenciamento ágil de infraestrutura e políticas RLS.
-- **Claude Code, Gemini CLI & Gemini Dev:** Ferramentas de terminal para refatoração e auditoria de código em tempo real.
+```bash
+npm ci
+cp .env.example .env.local   # fill in Supabase, AI, Stripe and VAPID values
+npm run dev                  # http://localhost:3000
+```
 
----
+1. Apply the SQL files in `supabase/migrations/` to your Supabase project, in order (for example with `supabase db push`).
+2. At minimum the app needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. AI features need `GEMINI_API_KEY` (and optionally `OPENAI_API_KEY`); payments need the Stripe keys; push needs the VAPID pair.
+3. Other commands: `npm run build`, `npm run lint`, `npx tsc --noEmit`.
 
-## 🎨 Design System: "Obsidian Black"
+End-to-end tests and the manual scripts in `scripts/` log in with a dedicated test account. Create one in your own Supabase project and set `TEST_USER_EMAIL` and `TEST_USER_PASSWORD` in `.env.local`; the specs skip themselves when these are missing.
 
-O app utiliza uma estética Dark-Only blindada ("Obsidian"), otimizada para legibilidade em ambientes de mercado e economia de energia:
-- **Primary:** Neon Green (`#53E076`) com Glow Effects.
-- **Fundo:** Obsidian Black (`#131313`).
-- **Cards:** Gunmetal Deep (`#1c1b1b`).
+```bash
+npx playwright test
+```
 
----
+The MCP worker has its own README in [`gagalist-mcp-worker/`](gagalist-mcp-worker/README.md), and the Alexa skill setup is described in [`docs/ALEXA_SKILL_DOCUMENTATION.md`](docs/ALEXA_SKILL_DOCUMENTATION.md).
 
-## 🚀 Roadmap (Próximos Passos)
-- [ ] **Sistemas de Recompensas:** Gamificação para liberar créditos de IA através de interações e convites.
-- [ ] **Análise de Gastos:** Dashboards avançados com D3.js para histórico de preços.
+## Project layout
 
----
+```
+app/              pages (landing, /app, /admin) and API route handlers
+components/       UI grouped by feature (lists, dashboard, agent, admin, navigation)
+hooks/            client hooks (TanStack Query, presence, audio, haptics)
+lib/              Supabase clients, AI agent, Alexa helpers, admin metrics
+services/         data access used by hooks and routes
+supabase/         schema, migrations and auth e-mail templates
+worker/           service worker code (push notifications)
+gagalist-mcp-worker/  MCP server deployed to Cloudflare Workers
+tests/            Playwright specs
+scripts/          manual diagnostic scripts (not part of CI)
+```
 
-## 👔 Autor
+## Status
 
-**Paul Pessoa** - Staff Software Engineer
-> Focado em construir produtos escaláveis que resolvem problemas reais com IA e UX de ponta.
-> *Um entusiasta de tecnologia que usa o que constrói para facilitar a vida em casa.*
+The app is deployed on Vercel and in use. It is maintained by one developer.
 
----
-*Este projeto segue os princípios SOLID e DRY, priorizando manutenibilidade e performance (Core Web Vitals).*
+Known gaps:
+
+- Automated tests are limited to two Playwright flows that need a real test account; there are no unit tests yet.
+- CI (GitHub Actions) only covers the MCP worker. The web app is built by Vercel on each push.
+- Some Supabase calls are typed with `any` instead of the generated database types.
+- Credit debits are done in the route handler (read, then update) rather than in a single database operation.
+
+## Next steps
+
+- Move credit debits into an atomic Postgres function and call it from every AI route.
+- Add unit tests for the agent loop and the AI parsers, and run lint, type check and tests in CI for the web app.
+- Replace the remaining `any` casts with the generated Supabase types.
+- Upgrade to Next.js 16 and the pending major versions of Stripe and ESLint.
+
+## Author
+
+Paul Pessoa, frontend and product engineer. [github.com/paulpessoa](https://github.com/paulpessoa)
