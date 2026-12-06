@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { createClient } from "@/lib/supabase/client"
+import { freshChannel, sendBroadcast } from "@/lib/realtime/channels"
 import {
   Send,
   Loader2,
@@ -61,9 +62,8 @@ export function ListChat({
   useEffect(() => {
     if (!isOpen || !listId) return
 
-    const channel = supabase.channel(`list_chat_${listId}`)
-
-    channelRef.current = channel
+    let cancelled = false
+    let channel: ReturnType<typeof supabase.channel> | null = null
 
     const fetchHistory = async () => {
       setIsLoading(true)
@@ -93,37 +93,54 @@ export function ListChat({
 
     fetchHistory()
 
-    channel.on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "list_messages",
-        filter: `list_id=eq.${listId}`
-      },
-      async (payload) => {
-        // Só o que o balão da mensagem mostra: o perfil do colega também tem
-        // telefone, localização e push_subscription, que não precisam ir ao navegador.
-        const { data: profileData } = await (supabase.from("profiles") as any)
-          .select("full_name, avatar_url, email")
-          .eq("id", payload.new.user_id)
-          .single()
-
-        const fullMessage: Message = {
-          ...(payload.new as Message),
-          profiles: profileData || undefined
-        }
-
-        setMessages((prev) => [...prev, fullMessage])
-        scrollToBottom()
-        if (payload.new.user_id !== currentUser?.id) trigger("light")
+    // Canal criado depois de fechar o antigo: ver lib/realtime/channels.ts
+    const setup = async () => {
+      const novo = await freshChannel(supabase, `list_chat_${listId}`)
+      if (cancelled) {
+        supabase.removeChannel(novo)
+        return
       }
-    )
+      channel = novo
+      channelRef.current = novo
 
-    channel.subscribe()
+      novo.on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "list_messages",
+          filter: `list_id=eq.${listId}`
+        },
+        async (payload) => {
+          // Só o que o balão da mensagem mostra: o perfil do colega também tem
+          // telefone, localização e push_subscription, que não precisam ir ao navegador.
+          const { data: profileData } = await (supabase.from("profiles") as any)
+            .select("full_name, avatar_url, email")
+            .eq("id", payload.new.user_id)
+            .single()
+
+          const fullMessage: Message = {
+            ...(payload.new as Message),
+            profiles: profileData || undefined
+          }
+
+          setMessages((prev) => [...prev, fullMessage])
+          scrollToBottom()
+          if (payload.new.user_id !== currentUser?.id) trigger("light")
+        }
+      )
+
+      novo.subscribe()
+    }
+
+    setup().catch((err) => console.error("[chat] falha ao abrir o canal", err))
 
     return () => {
-      supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        if (channelRef.current === channel) channelRef.current = null
+        supabase.removeChannel(channel)
+      }
     }
   }, [
     listId,
@@ -158,26 +175,16 @@ export function ListChat({
       
       others.forEach(collab => {
         const targetId = collab.user_id
-        const inbox = supabase.channel(`user_inbox_${targetId}`)
-        inbox.subscribe(async (status) => {
-          if (status === "SUBSCRIBED") {
-            await inbox.send({
-              type: "broadcast",
-              event: "dm",
-              payload: {
-                content,
-                profiles: { 
-                  full_name: currentUser.user_metadata?.full_name || "Alguém",
-                  avatar_url: currentUser.user_metadata?.avatar_url
-                },
-                user_id: currentUser.id,
-                listId,
-                listTitle: listTitle || "Lista"
-              }
-            })
-            supabase.removeChannel(inbox)
-          }
-        })
+        sendBroadcast(supabase, `user_inbox_${targetId}`, "dm", {
+          content,
+          profiles: {
+            full_name: currentUser.user_metadata?.full_name || "Alguém",
+            avatar_url: currentUser.user_metadata?.avatar_url
+          },
+          user_id: currentUser.id,
+          listId,
+          listTitle: listTitle || "Lista"
+        }).catch((err) => console.error("[chat] falha ao avisar o colega", err))
       })
     }
     setIsSending(false)
