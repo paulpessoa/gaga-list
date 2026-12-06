@@ -46,62 +46,82 @@ export function usePresence(listId: string, currentUser: any, listTitle?: string
   }, [currentUser, supabase])
 
   // 1. Estabilizar a referência do Canal
+  // PORQUÊ: o supabase-js (>= 2.100) devolve o canal que já existe com o mesmo nome,
+  // mesmo que ele ainda esteja sendo fechado. Registrar `presence` num canal já inscrito
+  // lança "cannot add presence callbacks ... after subscribe()" e derruba a página.
+  // Por isso o canal antigo é removido (e esperado) antes de criar o novo.
   useEffect(() => {
     if (!listId || !currentUser) return
 
-    const channel = supabase.channel(`list_presence_${listId}`, {
-      config: {
-        presence: {
-          key: currentUser.id
-        }
-      }
-    })
+    let cancelled = false
+    let channel: ReturnType<typeof supabase.channel> | null = null
 
-    channelRef.current = channel
+    const setup = async () => {
+      const topic = `realtime:list_presence_${listId}`
+      const antigos = supabase.getChannels().filter((c) => c.topic === topic)
+      await Promise.all(antigos.map((c) => supabase.removeChannel(c)))
+      if (cancelled) return
 
-    channel.on("broadcast", { event: "nudge" }, (payload) => {
-      const { targetId, senderName } = payload.payload
-      if (targetId === currentUser.id) {
-        if (userProfile?.allow_notifications !== false) {
-          if ("vibrate" in navigator) navigator.vibrate([200, 100, 200])
-          trigger("heavy")
-          setLastNudge({ senderName, time: Date.now() })
-          setTimeout(() => setLastNudge(null), 5000)
-        }
-      }
-    })
-
-    channel.on("presence", { event: "sync" }, () => {
-      const state = channel.presenceState()
-      const formatted: Record<string, PresenceUser> = {}
-
-      Object.keys(state).forEach((key) => {
-        const sessions = state[key] as any[]
-        if (!sessions?.length) return
-
-        const bestSession = sessions.reduce((prev, curr) => {
-          if (curr.lat && !prev.lat) return curr
-          if (curr.online_at > prev.online_at) return curr
-          return prev
-        }, sessions[0])
-
-        formatted[key] = {
-          user_id: key,
-          full_name: bestSession.full_name || "Usuário",
-          avatar_url: bestSession.avatar_url,
-          phone: bestSession.phone,
-          lat: bestSession.lat,
-          lng: bestSession.lng,
-          last_seen: bestSession.online_at || new Date().toISOString()
+      const novo = supabase.channel(`list_presence_${listId}`, {
+        config: {
+          presence: {
+            key: currentUser.id
+          }
         }
       })
-      setOnlineUsers(formatted)
-    })
+      channel = novo
+      channelRef.current = novo
 
-    channel.subscribe()
+      novo.on("broadcast", { event: "nudge" }, (payload) => {
+        const { targetId, senderName } = payload.payload
+        if (targetId === currentUser.id) {
+          if (userProfile?.allow_notifications !== false) {
+            if ("vibrate" in navigator) navigator.vibrate([200, 100, 200])
+            trigger("heavy")
+            setLastNudge({ senderName, time: Date.now() })
+            setTimeout(() => setLastNudge(null), 5000)
+          }
+        }
+      })
+
+      novo.on("presence", { event: "sync" }, () => {
+        const state = novo.presenceState()
+        const formatted: Record<string, PresenceUser> = {}
+
+        Object.keys(state).forEach((key) => {
+          const sessions = state[key] as any[]
+          if (!sessions?.length) return
+
+          const bestSession = sessions.reduce((prev, curr) => {
+            if (curr.lat && !prev.lat) return curr
+            if (curr.online_at > prev.online_at) return curr
+            return prev
+          }, sessions[0])
+
+          formatted[key] = {
+            user_id: key,
+            full_name: bestSession.full_name || "Usuário",
+            avatar_url: bestSession.avatar_url,
+            phone: bestSession.phone,
+            lat: bestSession.lat,
+            lng: bestSession.lng,
+            last_seen: bestSession.online_at || new Date().toISOString()
+          }
+        })
+        setOnlineUsers(formatted)
+      })
+
+      novo.subscribe()
+    }
+
+    setup().catch((err) => console.error("[presence] falha ao abrir o canal", err))
 
     return () => {
-      supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        if (channelRef.current === channel) channelRef.current = null
+        supabase.removeChannel(channel)
+      }
     }
   }, [listId, currentUser?.id, supabase]) // Apenas listId e ID do usuário
 
