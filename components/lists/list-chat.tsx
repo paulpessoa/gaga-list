@@ -102,8 +102,10 @@ export function ListChat({
         filter: `list_id=eq.${listId}`
       },
       async (payload) => {
+        // Só o que o balão da mensagem mostra: o perfil do colega também tem
+        // telefone, localização e push_subscription, que não precisam ir ao navegador.
         const { data: profileData } = await (supabase.from("profiles") as any)
-          .select("*")
+          .select("full_name, avatar_url, email")
           .eq("id", payload.new.user_id)
           .single()
 
