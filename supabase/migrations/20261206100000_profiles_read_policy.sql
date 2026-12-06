@@ -22,6 +22,8 @@
 DROP POLICY IF EXISTS "Profiles: Public read" ON public.profiles;
 DROP POLICY IF EXISTS "Profiles: Read" ON public.profiles;
 DROP POLICY IF EXISTS "Perfis são públicos para leitura" ON public.profiles;
+-- Existe em produção (conferido no painel em 06/12/2026): leitura aberta a qualquer usuário logado.
+DROP POLICY IF EXISTS "Authenticated users can read profiles" ON public.profiles;
 
 -- 2. Função auxiliar: o usuário logado divide alguma lista com target?
 -- SECURITY DEFINER para não depender do RLS de lists/list_collaborators dentro
