@@ -65,6 +65,7 @@ Em [developer.amazon.com/alexa/console/ask](https://developer.amazon.com/alexa/c
 O que o modelo contém:
 
 - **Invocation name:** `gaga list`.
+- **Atenção:** o JSON do modelo (`alexa/interactionModel.pt-BR.json`) usa `gaga lista`. O console da Alexa precisa ter o mesmo nome.
 - **`AgentIntent`**, com o slot `Query` do tipo `CATCH_ALL_TYPE`.
 - **Intents nativas:** Help, Stop, Cancel, NavigateHome, Fallback, Yes e No.
 - **Sensibilidade do Fallback:** `LOW`, para ele não "roubar" frases da `AgentIntent`.
