@@ -58,7 +58,7 @@ export function AICreditModal() {
           </h2>
 
           <p className="text-zinc-500 dark:text-zinc-400 text-sm font-medium leading-relaxed mb-10 px-2">
-            Você utilizou todos os seus **Grãos Mágicos**. Recarregue para
+            Você utilizou todos os seus <strong>Grãos Mágicos</strong>. Recarregue para
             continuar usando o Scanner e o Chef IA!
           </p>
 

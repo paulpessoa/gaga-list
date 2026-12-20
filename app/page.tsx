@@ -220,6 +220,7 @@ function LandingContent() {
   >("password_login")
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState("")
+  const [messageIsError, setMessageIsError] = useState(false)
   const [inviteContext, setInviteContext] = useState(false)
   const supabase = createClient()
 
@@ -253,6 +254,7 @@ function LandingContent() {
     e.preventDefault()
     setIsLoading(true)
     setMessage("")
+    setMessageIsError(false)
 
     // Nunca guardar a senha no navegador: "Lembrar-me" só preenche o e-mail na próxima visita.
     if (rememberMe) {
@@ -297,7 +299,17 @@ function LandingContent() {
         setMessage("E-mail de recuperação enviado!")
       }
     } catch (err: any) {
-      setMessage(err.message || "Ocorreu um erro.")
+      // O Supabase responde em inglês. A cor vem da flag, não do texto: antes, "Invalid login
+      // credentials" não tinha a palavra "erro" e aparecia em verde, como se tivesse dado certo.
+      const raw = String(err?.message || "").toLowerCase()
+      let friendly = "Não foi possível concluir. Tente de novo."
+      if (raw.includes("invalid login credentials")) friendly = "E-mail ou senha incorretos."
+      else if (raw.includes("email not confirmed")) friendly = "Confirme seu e-mail antes de entrar. Veja a caixa de entrada."
+      else if (raw.includes("already registered")) friendly = "Este e-mail já tem cadastro. Tente entrar."
+      else if (raw.includes("rate limit") || raw.includes("too many")) friendly = "Muitas tentativas. Espere um pouco e tente de novo."
+      else if (raw.includes("password") && raw.includes("characters")) friendly = "A senha precisa ter pelo menos 6 caracteres."
+      setMessageIsError(true)
+      setMessage(friendly)
     } finally {
       setIsLoading(false)
     }
@@ -599,7 +611,7 @@ function LandingContent() {
                 {message && (
                   <div
                     className={`p-4 rounded-2xl text-xs font-bold text-center mt-2 ${
-                      message.toLowerCase().includes("erro") || message.toLowerCase().includes("error")
+                      messageIsError
                         ? "bg-[#93000a]/20 text-[#ffb4ab] border border-[#ffb4ab]/20"
                         : "bg-[#53E076]/10 text-[#53E076] border border-[#53E076]/20"
                     }`}
