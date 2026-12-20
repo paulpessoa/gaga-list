@@ -54,3 +54,6 @@ public/workbox-*.js
 public/workbox-*.js.map
 public/worker-*.js
 public/worker-*.js.map
+
+# Config local do MCP (contem token do Supabase)
+.mcp.json

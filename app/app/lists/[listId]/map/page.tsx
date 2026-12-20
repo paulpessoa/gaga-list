@@ -23,6 +23,25 @@ import { ListChat } from "@/components/lists/list-chat"
 import { formatPhoneForWhatsApp } from "@/lib/utils"
 import Image from "next/image"
 
+// Os marcadores do Leaflet recebem HTML em string. Tudo que vem do perfil
+// (nome, foto) é digitado por outro usuário, então precisa ser escapado.
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+function safeAvatarUrl(url: unknown, fallbackName: string, color: string): string {
+  const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+    fallbackName
+  )}&background=${color}&color=fff`
+  if (typeof url !== "string") return fallback
+  return /^https:\/\//i.test(url) ? escapeHtml(url) : fallback
+}
+
 const MapContainer = dynamic(
   () => import("react-leaflet").then((mod) => mod.MapContainer),
   { ssr: false }
@@ -226,7 +245,7 @@ export default function CadeTuPage() {
                 position={[myLocation.lat, myLocation.lng]}
                 icon={L.divIcon({
                   className: "custom-icon",
-                  html: `<div class="relative"><div class="w-12 h-12 rounded-full border-4 border-indigo-500 bg-zinc-900 shadow-2xl flex items-center justify-center overflow-hidden z-10 relative"><img src="${user?.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=EU&background=6366f1&color=fff`}" class="w-full h-full object-cover" alt="Eu" /></div><div class="absolute -inset-2 bg-indigo-500/20 rounded-full animate-ping" /></div>`,
+                  html: `<div class="relative"><div class="w-12 h-12 rounded-full border-4 border-indigo-500 bg-zinc-900 shadow-2xl flex items-center justify-center overflow-hidden z-10 relative"><img src="${safeAvatarUrl(user?.user_metadata?.avatar_url, "EU", "6366f1")}" class="w-full h-full object-cover" alt="Eu" /></div><div class="absolute -inset-2 bg-indigo-500/20 rounded-full animate-ping" /></div>`,
                   iconSize: [48, 48],
                   iconAnchor: [24, 24]
                 })}
@@ -243,10 +262,10 @@ export default function CadeTuPage() {
                   className: "custom-icon",
                   html: `<div class="group relative flex flex-col items-center">
                     <div class="w-10 h-10 rounded-full border-4 border-emerald-500 animate-pulse bg-zinc-900 shadow-2xl flex items-center justify-center overflow-hidden">
-                      <img src="${u.avatar_url || `https://ui-avatars.com/api/?name=${u.full_name}&background=10b981&color=fff`}" class="w-full h-full object-cover" alt="${u.full_name}" />
+                      <img src="${safeAvatarUrl(u.avatar_url, u.full_name, "10b981")}" class="w-full h-full object-cover" alt="${escapeHtml(u.full_name)}" />
                     </div>
                     <div class="mt-1 px-2 py-0.5 bg-black/80 rounded-full text-[8px] font-bold whitespace-nowrap border border-white/10 shadow-lg">
-                      ${u.full_name.split(" ")[0]}
+                      ${escapeHtml(String(u.full_name ?? "").split(" ")[0])}
                     </div>
                   </div>`,
                   iconSize: [40, 60],
