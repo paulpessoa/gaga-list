@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* O app é escuro por design e o <html> já leva a classe "dark". Sem isto, o Tailwind v4 usa
+   o tema do sistema e, em celular no modo claro, as classes dark: não valiam. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================
    GAGALIST PRO — "Electric Sophistication" Design System
    Tokens derivados do Stitch MCP: projects/3884342704772771895
