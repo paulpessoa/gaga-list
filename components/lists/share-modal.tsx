@@ -65,7 +65,7 @@ export function ShareModal({
   const [inviteToken, setInviteToken] = useState<string | null>(null)
 
   const supabase = createClient()
-  const { onlineUsers, sendNudge } = usePresence(listId, currentUser, listTitle)
+  const { onlineUsers, sendNudge } = usePresence(listId, currentUser, listTitle, isOpen)
   const { trigger } = useHaptic()
 
   const otherMembers = useMemo(() => {

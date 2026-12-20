@@ -18,7 +18,16 @@ export interface PresenceUser {
   bearing?: number | null // em graus (0-360)
 }
 
-export function usePresence(listId: string, currentUser: any, listTitle?: string) {
+/**
+ * `enabled` permite montar o hook sem custo (ex.: modal fechado): sem ele não entra no
+ * canal da lista nem liga o GPS de alta precisão.
+ */
+export function usePresence(
+  listId: string,
+  currentUser: any,
+  listTitle?: string,
+  enabled = true
+) {
   const [onlineUsers, setOnlineUsers] = useState<Record<string, PresenceUser>>(
     {}
   )
@@ -66,7 +75,7 @@ export function usePresence(listId: string, currentUser: any, listTitle?: string
   // 1. Entrar no canal da lista. O canal é compartilhado entre os componentes que usam
   // a mesma lista (ver lib/realtime/shared-presence.ts), então só abre uma vez.
   useEffect(() => {
-    if (!listId || !currentUser) return
+    if (!listId || !currentUser || !enabled) return
 
     const handle = acquirePresence(supabase, listId, currentUser.id, {
       onNudge: ({ targetId, senderName }) => {
@@ -112,7 +121,7 @@ export function usePresence(listId: string, currentUser: any, listTitle?: string
       if (handleRef.current === handle) handleRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listId, currentUser?.id, supabase]) // Apenas listId e ID do usuário
+  }, [listId, currentUser?.id, supabase, enabled]) // listId, ID do usuário e se está ativo
 
   // 2. Sincronizar dados de Tracking (Perfil e Localização) sem re-conectar
   useEffect(() => {
@@ -122,6 +131,7 @@ export function usePresence(listId: string, currentUser: any, listTitle?: string
 
   // 3. Monitorar Geolocalização separadamente
   useEffect(() => {
+    if (!enabled) return
     let watchId: number
     if ("geolocation" in navigator) {
       watchId = navigator.geolocation.watchPosition(
@@ -138,7 +148,7 @@ export function usePresence(listId: string, currentUser: any, listTitle?: string
     return () => {
       if (watchId) navigator.geolocation.clearWatch(watchId)
     }
-  }, [])
+  }, [enabled])
 
   const sendNudge = async (targetId: string) => {
     if (!handleRef.current) return
