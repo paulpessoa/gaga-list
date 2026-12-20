@@ -54,6 +54,9 @@ export async function updateSession(request: NextRequest) {
     !request.nextUrl.pathname.startsWith('/api/mcp') && // Libera rota do MCP (autenticada via Token próprio)
     !request.nextUrl.pathname.startsWith('/api/alexa') && // Libera rotas da API da Alexa
     !request.nextUrl.pathname.startsWith('/alexa/link') && // Libera página de frontend de vínculo da Alexa
+    !request.nextUrl.pathname.startsWith('/join/') && // Convite: quem não tem conta precisa chegar para guardar o token
+    request.nextUrl.pathname !== '/robots.txt' && // Arquivos de busca: robôs não têm login
+    request.nextUrl.pathname !== '/sitemap.xml' &&
     request.nextUrl.pathname !== '/privacy' && // Públicas: a certificação da Alexa acessa sem login
     request.nextUrl.pathname !== '/terms' &&
     request.nextUrl.pathname !== '/'
