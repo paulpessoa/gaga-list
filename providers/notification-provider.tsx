@@ -44,7 +44,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!user) return
 
-    const channel = supabase.channel(`user_inbox_${user.id}`)
+    const channel = supabase.channel(`user_inbox_${user.id}`, {
+      config: { private: true }
+    })
 
     channel
       .on("broadcast", { event: "dm" }, (payload) => {

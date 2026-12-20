@@ -53,7 +53,7 @@ export function sendBroadcast(
   payload: Record<string, unknown>
 ): Promise<void> {
   return inQueue(sending, name, async () => {
-    const channel = await freshChannel(supabase, name)
+    const channel = await freshChannel(supabase, name, { config: { private: true } })
     try {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("tempo esgotado ao entrar no canal")), 8000)

@@ -95,7 +95,9 @@ export function ListChat({
 
     // Canal criado depois de fechar o antigo: ver lib/realtime/channels.ts
     const setup = async () => {
-      const novo = await freshChannel(supabase, `list_chat_${listId}`)
+      const novo = await freshChannel(supabase, `list_chat_${listId}`, {
+        config: { private: true }
+      })
       if (cancelled) {
         supabase.removeChannel(novo)
         return

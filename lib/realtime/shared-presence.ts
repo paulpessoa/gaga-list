@@ -64,7 +64,7 @@ export function acquirePresence(
 
     enqueue(async () => {
       const channel = await freshChannel(supabase, `list_presence_${listId}`, {
-        config: { presence: { key: userId } }
+        config: { private: true, presence: { key: userId } }
       })
       // Todo mundo saiu enquanto o canal antigo fechava: não abre.
       if (created.refs === 0) {
