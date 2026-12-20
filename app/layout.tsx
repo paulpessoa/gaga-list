@@ -35,8 +35,6 @@ export const viewport: Viewport = {
   themeColor: "#131313", // Obsidian — base do Design System GagaList Pro
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover"
 }
 
