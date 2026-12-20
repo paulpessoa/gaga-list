@@ -12,6 +12,10 @@ on:
       - ".github/workflows/deploy-mcp-worker.yml"
   workflow_dispatch:
 
+# O deploy usa os segredos da Cloudflare, nao o GITHUB_TOKEN: leitura basta.
+permissions:
+  contents: read
+
 concurrency:
   group: mcp-worker-${{ github.ref }}
   cancel-in-progress: false
