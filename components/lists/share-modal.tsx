@@ -409,7 +409,7 @@ export function ShareModal({
                 level="H"
                 includeMargin={false}
                 imageSettings={{
-                  src: "/icon-192x192.png",
+                  src: "/icons/icon-192x192.png",
                   x: undefined,
                   y: undefined,
                   height: 40,
