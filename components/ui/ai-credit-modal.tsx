@@ -14,7 +14,9 @@ export function AICreditModal() {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
+      {/* Acima do chat da lista e do agente (z-2000) e do scanner de câmera (z-999999):
+          o aviso de "sem grãos" nasce de dentro deles e ficava escondido atrás. */}
+      <div className="fixed inset-0 z-[1000000] flex items-center justify-center p-6">
         {/* Overlay */}
         <motion.div
           initial={{ opacity: 0 }}
