@@ -17,8 +17,26 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: "GagaList",
-  description: "Listas de compras colaborativas com sincronização em tempo real.",
+  metadataBase: new URL("https://gaga-list.vercel.app"),
+  title: "Lista de compras compartilhada em tempo real | GagaList",
+  description:
+    "Crie listas de compras, compartilhe com a família e veja cada item marcado na hora, no celular de todo mundo. Grátis para começar.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    siteName: "GagaList",
+    url: "/",
+    title: "GagaList: lista de compras compartilhada em tempo real",
+    description:
+      "Crie a lista, convide a família e veja cada item marcado na hora. Grátis para começar.",
+    images: [{ url: "/icons/icon-512x512.png", width: 1024, height: 1024, alt: "GagaList" }]
+  },
+  twitter: {
+    card: "summary",
+    title: "GagaList: lista de compras compartilhada em tempo real",
+    description: "Crie a lista, convide a família e veja cada item marcado na hora."
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

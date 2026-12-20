@@ -19,8 +19,8 @@ import {
   ChevronRight,
   ListChecks
 } from "lucide-react"
-import { useState, useEffect, Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { subscribeUser, unsubscribeUser } from "./actions"
 import { createClient } from "@/lib/supabase/client"
 
@@ -209,7 +209,6 @@ function InstallPrompt() {
 
 function LandingContent() {
   const router = useRouter()
-  const searchParams = useSearchParams()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -404,7 +403,7 @@ function LandingContent() {
             >
               {/* shimmer */}
               <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 pointer-events-none" />
-              {inviteContext ? "Criar conta e entrar na lista" : "Acessar minhas listas"}
+              {inviteContext ? "Criar conta e entrar na lista" : "Entrar ou criar conta grátis"}
               <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
@@ -629,20 +628,5 @@ function LandingContent() {
 }
 
 export default function LandingPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#131313] flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-10 h-10 rounded-2xl bg-[#1DB954]/20 flex items-center justify-center neon-pulse">
-              <ListChecks className="w-6 h-6 text-[#53E076]" />
-            </div>
-            <Loader2 className="w-6 h-6 animate-spin text-[#53E076]/60" />
-          </div>
-        </div>
-      }
-    >
-      <LandingContent />
-    </Suspense>
-  )
+  return <LandingContent />
 }
