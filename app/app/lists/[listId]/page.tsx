@@ -175,11 +175,16 @@ export default function ListDetail({
   }, [audioBlob, isRecording, handleProcessVoice])
 
   const handleOcrSuccess = (data: any) => {
-    if (data.items) {
-      setVoiceItems(data.items)
-      setShowAiPreview(true)
-      setIsOcrScannerOpen(false)
+    setIsOcrScannerOpen(false)
+    if (!data.items || data.items.length === 0) {
+      alert("Nenhum item na foto.")
+      return
     }
+    setVoiceItems(data.items)
+    setShowAiPreview(true)
+    // A prévia mora dentro do modal de novo item. Ao abrir a câmera o modal é
+    // fechado, então ele precisa reabrir aqui, senão a prévia fica invisível.
+    setIsCreateItemModalOpen(true)
   }
 
   const confirmAiItems = () => {
