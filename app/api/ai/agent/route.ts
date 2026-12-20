@@ -6,7 +6,7 @@ import { SettingsService } from "@/services/settings.service"
 import { getAvailableProviders, runAgent } from "@/lib/agent/run-agent"
 import type { ToolContext } from "@/lib/agent/tools"
 import { buildAgentSystemPrompt } from "@/lib/agent/prompt"
-import { loadPromptLists } from "@/lib/agent/server"
+import { chargeCredits, loadPromptLists } from "@/lib/agent/server"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -67,6 +67,17 @@ export async function POST(request: Request) {
     }
 
     const db = supabase as unknown as SupabaseClient<any>
+
+    // Débito atômico ANTES de rodar: o agente altera listas, então não dá para
+    // entregar ou descartar o resultado depois. Duas chamadas simultâneas não
+    // gastam o mesmo saldo.
+    if (!(await chargeCredits(db, user.id, requiredCredits, "agent", "agent"))) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s) para falar com a assistente.` },
+        { status: 403 }
+      )
+    }
+
     const lists = await loadPromptLists(db, user.id)
     const currentList = lists.find((l) => l.id === listId) || null
 
@@ -77,24 +88,12 @@ export async function POST(request: Request) {
       listsChanged: { value: false }
     }
 
-    const { reply, provider, model } = await runAgent({
+    const { reply, provider } = await runAgent({
       system: buildAgentSystemPrompt(lists, currentList),
       history: messages.slice(-MAX_TURNS),
       ctx,
       providers
     })
-
-    // 3. Deduzir créditos e logar
-    await supabase
-      .from("profiles")
-      .update({ credits: (profile.credits ?? 0) - requiredCredits })
-      .eq("id", user.id)
-    await supabase.from("ai_usage_logs").insert({
-      user_id: user.id,
-      feature: "agent",
-      cost: requiredCredits,
-      model_used: model
-    } as any)
 
     return NextResponse.json({
       reply,

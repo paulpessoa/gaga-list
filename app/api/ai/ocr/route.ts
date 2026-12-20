@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
+import { chargeCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, parseGeminiImage, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -84,16 +85,14 @@ Não inclua explicações ou markdown. Retorne APENAS o JSON puro.`
     const suggested_title = parsed.suggested_title || "Lista via Foto"
 
     // 3. Deduzir créditos e logar
-    await supabase
-      .from("profiles")
-      .update({ credits: (profile.credits ?? 0) - requiredCredits })
-      .eq("id", user.id)
-    await supabase.from("ai_usage_logs").insert({
-      user_id: user.id,
-      feature: "ocr",
-      cost: requiredCredits,
-      model_used: GEMINI_MODEL
-    })
+    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
+    // simultânea, o resultado não é entregue.
+    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "ocr", GEMINI_MODEL))) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
 
     return NextResponse.json({ items, suggested_title })
   } catch (error: any) {

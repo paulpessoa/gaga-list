@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
+import { chargeCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -109,16 +110,14 @@ export async function POST(request: Request) {
     }
 
     // 3. Deduzir créditos e logar
-    await supabase
-      .from("profiles")
-      .update({ credits: (profile.credits ?? 0) - requiredCredits })
-      .eq("id", user.id)
-    await supabase.from("ai_usage_logs").insert({
-      user_id: user.id,
-      feature: "recipe",
-      cost: requiredCredits,
-      model_used: GEMINI_MODEL
-    })
+    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
+    // simultânea, o resultado não é entregue.
+    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "recipe", GEMINI_MODEL))) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
 
     return NextResponse.json(parsedData)
   } catch (error: any) {
