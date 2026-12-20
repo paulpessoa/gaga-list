@@ -46,6 +46,7 @@ import { useUser } from "@/hooks/use-user"
 import { usePresence } from "@/hooks/use-presence"
 import { ShareModal } from "@/components/lists/share-modal"
 import { ListChat } from "@/components/lists/list-chat"
+import { DebouncedInput } from "@/components/ui/debounced-input"
 import { Collaborator } from "@/types"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
@@ -622,10 +623,10 @@ export default function ListDetail({
                           Qtd / Medida
                         </label>
                         <div className="flex gap-2">
-                          <input
+                          <DebouncedInput
                             type="number"
-                            value={item.quantity}
-                            onChange={(e) => handleUpdateRichData(item.id, "quantity", parseFloat(e.target.value) || 0)}
+                            value={String(item.quantity ?? "")}
+                            onCommit={(v) => handleUpdateRichData(item.id, "quantity", parseFloat(v) || 0)}
                             className="w-20 bg-[#131313] border border-[#3d4a3d]/40 rounded-xl py-3 px-4 text-sm font-black outline-none text-[#e5e2e1] focus:border-[#53E076]/40 shadow-inner"
                           />
                           <select
@@ -672,11 +673,11 @@ export default function ListDetail({
                         <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-500 ml-1">
                           Categoria / Corredor
                         </label>
-                        <input
+                        <DebouncedInput
                           type="text"
                           placeholder="Ex: Hortifruti, Limpeza..."
                           value={item.category || ""}
-                          onChange={(e) => handleUpdateRichData(item.id, "category", e.target.value)}
+                          onCommit={(v) => handleUpdateRichData(item.id, "category", v)}
                           className="w-full bg-[#131313] border border-[#3d4a3d]/40 rounded-xl py-3 px-4 text-sm font-black outline-none text-[#e5e2e1] focus:border-[#53E076]/40 shadow-inner"
                         />
                       </div>
@@ -684,11 +685,11 @@ export default function ListDetail({
                         <label className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-500 ml-1">
                           Observações
                         </label>
-                        <input
+                        <DebouncedInput
                           type="text"
                           placeholder="Ex: Marca preferida..."
                           value={item.notes || ""}
-                          onChange={(e) => handleUpdateRichData(item.id, "notes", e.target.value)}
+                          onCommit={(v) => handleUpdateRichData(item.id, "notes", v)}
                           className="w-full bg-[#131313] border border-[#3d4a3d]/40 rounded-xl py-3 px-4 text-sm font-black outline-none text-[#e5e2e1] focus:border-[#53E076]/40 shadow-inner"
                         />
                       </div>
