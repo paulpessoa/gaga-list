@@ -190,10 +190,17 @@ export default function ListDetail({
   const confirmAiItems = () => {
     trigger("medium")
     voiceItems.forEach((item) => {
+      // A IA devolve a quantidade como texto ("2", "2,5", às vezes "2kg").
+      // Número vai para quantity e o texto que sobra serve de unidade quando
+      // a IA não mandou unit. Antes tudo caía em unit e quantity ficava 1.
+      const quantityText = String(item.quantity ?? "").trim()
+      const quantity = parseFloat(quantityText.replace(",", ".")) || 1
+      const unitFromQuantity = quantityText.replace(/^[\s\d.,]+/, "").trim()
       createItem.mutate({
         name: item.name,
         category: item.category || null,
-        unit: item.unit || item.quantity || null
+        unit: item.unit || unitFromQuantity || null,
+        quantity
       })
     })
     setShowAiPreview(false)
