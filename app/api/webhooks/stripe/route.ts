@@ -37,10 +37,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 });
   }
 
-  // Lógica para o evento de checkout concluído
-  if (event.type === 'checkout.session.completed') {
+  // checkout.session.completed vale para cartão. Pix e boleto só confirmam depois,
+  // em async_payment_succeeded; nos dois casos só credita se o pagamento está "paid".
+  if (
+    event.type === 'checkout.session.completed' ||
+    event.type === 'checkout.session.async_payment_succeeded'
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
-    
+
+    if (session.payment_status !== 'paid') {
+      return NextResponse.json({ received: true });
+    }
+
     // Extraímos os dados que salvamos nos metadados durante a criação da sessão
     const userId = session.metadata?.userId;
     const grainsToAdd = parseInt(session.metadata?.grains || '0');
@@ -50,41 +58,74 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Metadados inválidos' }, { status: 400 });
     }
 
+    // O Stripe reenvia o mesmo evento (timeout, 5xx, ou os dois eventos de uma compra).
+    // A sessão de checkout é a chave: cada uma credita uma única vez.
+    const claim = `stripe:${session.id}`;
+    const { data: already } = await supabaseServerClient
+      .from('ai_usage_logs')
+      .select('id')
+      .eq('feature', 'recharge')
+      .eq('model_used', claim)
+      .limit(1);
+    if (already && already.length > 0) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+
     console.log(`🔔 Pagamento confirmado! Adicionando ${grainsToAdd} grãos ao usuário ${userId}`);
 
     try {
-      // 1. Buscar saldo atual (usando o admin client para ignorar RLS)
-      const { data: profile, error: fetchError } = await supabaseServerClient
-        .from('profiles')
-        .select('credits')
-        .eq('id', userId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      const currentCredits = profile?.credits ?? 0;
-      const newBalance = currentCredits + grainsToAdd;
-
-      // 2. Atualizar o saldo do usuário
-      const { error: updateError } = await supabaseServerClient
-        .from('profiles')
-        .update({ credits: newBalance })
-        .eq('id', userId);
-
-      if (updateError) throw updateError;
-
-      // 3. Registrar o log de recarga
-      await supabaseServerClient
+      // 1. Registra a recarga primeiro: é o que marca a sessão como já creditada.
+      //    Com o índice único de 20261220130000 uma entrega simultânea falha aqui (23505).
+      const { error: claimError } = await supabaseServerClient
         .from('ai_usage_logs')
         .insert({
           user_id: userId,
           feature: 'recharge',
           cost: -grainsToAdd, // Custo negativo indica ganho de créditos
-          model_used: 'stripe-payment'
+          model_used: claim
         });
 
-      console.log(`✅ Sucesso! Usuário ${userId} agora tem ${newBalance} grãos.`);
+      if (claimError) {
+        if (claimError.code === '23505') {
+          return NextResponse.json({ received: true, duplicate: true });
+        }
+        throw claimError;
+      }
+
+      // 2. Soma o saldo sem sobrescrever gasto concorrente (compare-and-set).
+      let credited = false;
+      for (let attempt = 0; attempt < 5 && !credited; attempt++) {
+        const { data: profile, error: fetchError } = await supabaseServerClient
+          .from('profiles')
+          .select('credits')
+          .eq('id', userId)
+          .single();
+        if (fetchError) throw fetchError;
+
+        const current = profile?.credits ?? 0;
+        let update = supabaseServerClient
+          .from('profiles')
+          .update({ credits: current + grainsToAdd })
+          .eq('id', userId);
+        update = profile?.credits == null ? update.is('credits', null) : update.eq('credits', current);
+
+        const { data: updated, error: updateError } = await update.select('id');
+        if (updateError) throw updateError;
+        credited = !!updated?.length;
+      }
+
+      if (!credited) {
+        throw new Error('saldo mudou durante a recarga, tentativas esgotadas');
+      }
+
+      console.log(`✅ Sucesso! Usuário ${userId} recebeu ${grainsToAdd} grãos.`);
     } catch (err: any) {
+      // Desfaz a marca para o Stripe poder reenviar e a recarga não ficar perdida.
+      await supabaseServerClient
+        .from('ai_usage_logs')
+        .delete()
+        .eq('feature', 'recharge')
+        .eq('model_used', claim);
       console.error(`❌ Erro ao atualizar créditos no banco: ${err.message}`);
       return NextResponse.json({ error: 'Erro ao processar saldo' }, { status: 500 });
     }
