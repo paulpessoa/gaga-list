@@ -28,6 +28,14 @@ export function VisionScanner({ isOpen, onClose, onScanSuccess, mode = 'product'
   const [status, setStatus] = useState<string>('Pronto');
   const { trigger } = useHaptic();
 
+  // onClose costuma chegar como função nova a cada render do pai. Se ele entrasse nas
+  // dependências do startCamera, qualquer re-render do pai reiniciaria a câmera e
+  // apagaria a foto já capturada.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -53,9 +61,9 @@ export function VisionScanner({ isOpen, onClose, onScanSuccess, mode = 'product'
       console.error('Erro ao acessar câmera:', err);
       setStatus('Erro de Acesso');
       alert('Não conseguimos acessar sua câmera. Verifique as permissões.');
-      onClose();
+      onCloseRef.current();
     }
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
