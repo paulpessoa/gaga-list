@@ -74,10 +74,22 @@ export default function PlansPage() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
 
   // Fusion static UI data with dynamic config
-  const plans = PLANS_DATA.map(p => ({
-    ...p,
-    ...PLAN_CONFIGS[p.id as keyof typeof PLAN_CONFIGS]
-  }))
+  // As duas primeiras linhas de cada plano são a cota; elas saem da conta
+  // (grãos do plano / custo de cada uso) em vez de números escritos à mão,
+  // que prometiam o dobro do que os grãos pagam. O resto é texto fixo.
+  const costs = SettingsService.getAICosts()
+  const plans = PLANS_DATA.map(p => {
+    const config = PLAN_CONFIGS[p.id as keyof typeof PLAN_CONFIGS]
+    return {
+      ...p,
+      ...config,
+      features: [
+        `${Math.floor(config.grains / costs.cost_recipe)} Receitas IA`,
+        `${Math.floor(config.grains / costs.cost_ocr)} Leituras de Foto`,
+        ...p.features.slice(2)
+      ]
+    }
+  })
 
   const handleSelectPlan = async (id: string) => {
     trigger("medium")
