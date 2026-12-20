@@ -543,6 +543,8 @@ export default function ListDetail({
                   <div className="flex items-center gap-3.5 flex-1 min-w-0">
                     <button
                       onClick={() => handleToggleItem(item)}
+                      aria-label={item.is_purchased ? `Desmarcar ${item.name}` : `Marcar ${item.name} como comprado`}
+                      aria-pressed={!!item.is_purchased}
                       className="transition-transform active:scale-90 shrink-0"
                     >
                       {item.is_purchased ? (

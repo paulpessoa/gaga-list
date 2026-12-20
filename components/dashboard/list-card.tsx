@@ -58,7 +58,19 @@ export function ListCard({
 
   return (
     <div
+      role="link"
+      tabIndex={0}
+      aria-label={`Abrir a lista ${list.title}`}
       onClick={() => {
+        if (isConfirming) return
+        trigger("light")
+        router.push(`/app/lists/${list.id}`)
+      }}
+      onKeyDown={(e) => {
+        // Só quando o foco está no cartão; Enter e Espaço nos botões internos seguem com eles.
+        if (e.target !== e.currentTarget) return
+        if (e.key !== "Enter" && e.key !== " ") return
+        e.preventDefault()
         if (isConfirming) return
         trigger("light")
         router.push(`/app/lists/${list.id}`)
