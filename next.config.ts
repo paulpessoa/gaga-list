@@ -10,6 +10,23 @@ const withPWA = withPWAInit({
 })
 
 const nextConfig: NextConfig = {
+  // Cabeçalhos básicos. Sem CSP e sem X-Frame-Options de propósito: dependem de
+  // saber onde o app é embutido e de carregar scripts de terceiros; ficam para depois.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(self), geolocation=(self)"
+          }
+        ]
+      }
+    ]
+  },
   images: {
     remotePatterns: [
       {
