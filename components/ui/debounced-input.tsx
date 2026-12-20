@@ -18,7 +18,8 @@ interface DebouncedInputProps
  */
 export function DebouncedInput({ value, onCommit, delay = 600, onFocus, onBlur, ...rest }: DebouncedInputProps) {
   const [local, setLocal] = useState(value)
-  const focused = useRef(false)
+  const [prevValue, setPrevValue] = useState(value)
+  const [isFocused, setIsFocused] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastCommitted = useRef(value)
   const onCommitRef = useRef(onCommit)
@@ -27,13 +28,16 @@ export function DebouncedInput({ value, onCommit, delay = 600, onFocus, onBlur, 
     onCommitRef.current = onCommit
   }, [onCommit])
 
-  // Só aceita o valor de fora quando a pessoa não está digitando.
   useEffect(() => {
-    if (!focused.current) {
-      setLocal(value)
-      lastCommitted.current = value
-    }
+    lastCommitted.current = value
   }, [value])
+
+  // Só aceita o valor de fora quando a pessoa não está digitando (ajuste durante o render,
+  // sem efeito: https://react.dev/learn/you-might-not-need-an-effect).
+  if (value !== prevValue) {
+    setPrevValue(value)
+    if (!isFocused) setLocal(value)
+  }
 
   useEffect(
     () => () => {
@@ -55,7 +59,7 @@ export function DebouncedInput({ value, onCommit, delay = 600, onFocus, onBlur, 
       {...rest}
       value={local}
       onFocus={(e) => {
-        focused.current = true
+        setIsFocused(true)
         onFocus?.(e)
       }}
       onChange={(e) => {
@@ -65,7 +69,7 @@ export function DebouncedInput({ value, onCommit, delay = 600, onFocus, onBlur, 
         timer.current = setTimeout(() => commit(next), delay)
       }}
       onBlur={(e) => {
-        focused.current = false
+        setIsFocused(false)
         commit(e.target.value)
         onBlur?.(e)
       }}
