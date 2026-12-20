@@ -399,7 +399,7 @@ function LandingContent() {
 
           {/* Feature pills */}
           <div className="flex flex-wrap justify-center gap-2 mt-8 animate-in fade-in duration-700 delay-500">
-            {["Multi-usuário", "Offline First", "IA integrada", "PWA"].map((feat) => (
+            {["Multi-usuário", "Tempo real", "IA integrada", "PWA"].map((feat) => (
               <span
                 key={feat}
                 className="px-3 py-1 rounded-full text-[10px] font-bold tracking-wide bg-[#201f1f] border border-[#3d4a3d] text-[#bccbb9]"

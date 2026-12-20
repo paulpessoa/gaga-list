@@ -5,7 +5,7 @@ const withPWA = withPWAInit({
   dest: "public",
   register: true,
   cacheOnFrontEndNav: false,
-  reloadOnOnline: true,
+  reloadOnOnline: false,
   disable: false
 })
 
