@@ -79,11 +79,12 @@ export function ListChat({
         `
         )
         .eq("list_id", listId)
-        .order("created_at", { ascending: true })
+        // As 50 mais recentes (e não as 50 mais antigas), mostradas da mais velha para a nova.
+        .order("created_at", { ascending: false })
         .limit(50)
 
       if (!error && data) {
-        setMessages(data as any)
+        setMessages([...(data as any[])].reverse() as any)
       } else {
         setMessages([])
       }
