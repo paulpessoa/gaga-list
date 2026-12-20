@@ -50,6 +50,7 @@ export function useCreateItem(listId: string) {
       if (context?.previousItems) {
         queryClient.setQueryData(ITEMS_QUERY_KEY(listId), context.previousItems);
       }
+      if (typeof window !== 'undefined') alert('Não foi possível adicionar o item. Confira a conexão e tente de novo.');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ITEMS_QUERY_KEY(listId) });
@@ -88,6 +89,7 @@ export function useUpdateItem(listId: string) {
       if (context?.previousItems) {
         queryClient.setQueryData(ITEMS_QUERY_KEY(listId), context.previousItems);
       }
+      if (typeof window !== 'undefined') alert('Não foi possível salvar a alteração do item. Ela foi desfeita; tente de novo.');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ITEMS_QUERY_KEY(listId) });
@@ -122,6 +124,7 @@ export function useDeleteItem(listId: string) {
       if (context?.previousItems) {
         queryClient.setQueryData(ITEMS_QUERY_KEY(listId), context.previousItems);
       }
+      if (typeof window !== 'undefined') alert('Não foi possível excluir o item. Ele continua na lista; tente de novo.');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ITEMS_QUERY_KEY(listId) });
