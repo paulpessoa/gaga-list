@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     title: "GagaList: lista de compras compartilhada em tempo real",
     description:
       "Crie a lista, convide a família e veja cada item marcado na hora. Grátis para começar.",
-    images: [{ url: "/icons/icon-512x512.png", width: 1024, height: 1024, alt: "GagaList" }]
+    images: [{ url: "/og.png", width: 600, height: 600, alt: "GagaList" }]
   },
   twitter: {
     card: "summary",
