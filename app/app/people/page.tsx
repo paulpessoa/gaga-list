@@ -20,12 +20,10 @@ import Link from "next/link"
 import { useHaptic } from "@/hooks/use-haptic"
 import Image from "next/image"
 import { SelectListDrawer } from "@/components/lists/select-list-drawer"
-import { useAICosts } from "@/hooks/use-ai-costs"
 
 export default function PeoplePage() {
   const { data: user, isLoading: userLoading } = useUser()
   const { trigger } = useHaptic()
-  const { costs } = useAICosts()
   const supabase = createClient()
 
   const [searchQuery, setSearchQuery] = useState("")
@@ -35,8 +33,6 @@ export default function PeoplePage() {
   // Estados de Interação
   const [selectedFriend, setSelectedFriend] = useState<any>(null)
   const [isSelectDrawerOpen, setIsSelectDrawerOpen] = useState(false)
-  const [inviteEmail, setInviteEmail] = useState("")
-  const [isInviting, setIsInviting] = useState(false)
 
   const fetchFriends = async () => {
     if (!user) return
@@ -65,32 +61,20 @@ export default function PeoplePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, supabase])
 
-  const handleInviteByEmail = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!inviteEmail.trim()) return
-    setIsInviting(true)
+  // Não há envio de e-mail aqui: a pessoa compartilha o link ela mesma.
+  // Convite com e-mail e bônus existe dentro de cada lista (Compartilhar).
+  const handleShareApp = async () => {
     trigger("medium")
+    const url = window.location.origin
     try {
-      // Chamada para a rota de convite que registra o referral
-      const response = await fetch("/api/push/nudge", {
-        // Vou criar ou ajustar uma rota para convite
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: inviteEmail,
-          type: "invite_referral",
-          invitedBy: user?.id
-        })
-      })
-
-      alert(
-        `Convite enviado para ${inviteEmail}! Você ganhará 50 grãos quando ele se cadastrar.`
-      )
-      setInviteEmail("")
+      if (navigator.share) {
+        await navigator.share({ title: "GagaList", text: "Vamos fazer as compras juntos no GagaList", url })
+      } else {
+        await navigator.clipboard.writeText(url)
+        alert("Link copiado. Envie para quem você quiser convidar.")
+      }
     } catch (err) {
-      alert("Erro ao enviar convite.")
-    } finally {
-      setIsInviting(false)
+      if ((err as Error).name !== "AbortError") alert(`Copie o link e envie: ${url}`)
     }
   }
 
@@ -159,32 +143,16 @@ export default function PeoplePage() {
             </h2>
           </div>
           <p className="text-sm text-zinc-500 font-medium mb-6 leading-relaxed">
-            Convide alguém para o app. Quando eles entrarem, você ganha{" "}
-            <strong className="text-[#53E076]">{costs.referral_bonus} grãos mágicos</strong>! 🌾
+            Mande o link do app para quem faz compras com você. Para convidar
+            direto para uma lista, abra a lista e toque em compartilhar.
           </p>
-          <form
-            onSubmit={handleInviteByEmail}
-            className="flex flex-col sm:flex-row gap-3"
+          <button
+            type="button"
+            onClick={handleShareApp}
+            className="w-full sm:w-auto px-8 py-4 bg-[#1DB954] text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl shadow-[#53E076]/20 active:scale-95 transition-all"
           >
-            <input
-              type="email"
-              placeholder="E-mail do seu amigo..."
-              required
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              className="flex-1 bg-[#131313] border-2 border-[#3d4a3d]/40 focus:border-[#53E076] rounded-2xl py-4 px-6 text-sm font-bold text-[#e5e2e1] outline-none shadow-inner"
-            />
-            <button
-              disabled={isInviting}
-              className="px-8 py-4 bg-[#1DB954] hover:bg-[#1DB954] text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl shadow-[#53E076]/20 active:scale-95 transition-all flex items-center justify-center gap-2 whitespace-nowrap"
-            >
-              {isInviting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Convidar e Ganhar"
-              )}
-            </button>
-          </form>
+            Compartilhar o app
+          </button>
         </div>
       </section>
 
