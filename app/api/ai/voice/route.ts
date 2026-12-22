@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
-import { chargeCredits } from "@/lib/agent/server"
+import { holdCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -13,6 +13,7 @@ import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
  * Isso simplifica a arquitetura (1 SDK, 1 chave) e reduz latência.
  */
 export async function POST(request: Request) {
+  let hold: Awaited<ReturnType<typeof holdCredits>> = null
   try {
     const supabase = await createClient()
     const {
@@ -86,6 +87,15 @@ Regras:
 - Extraia o máximo de detalhes possível (quantidade, unidade, preço se mencionado).
 - Retorne APENAS o JSON puro, sem blocos de código markdown.`
 
+    // Reserva os grãos antes de chamar a IA (devolvidos no finally se falhar).
+    hold = await holdCredits(supabase as any, user.id, requiredCredits)
+    if (!hold) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
+
     const result = await geminiModel.generateContent([
       { text: prompt },
       {
@@ -116,15 +126,7 @@ Regras:
       console.warn("Falha ao parsear JSON da IA (voz):", e)
     }
 
-    // 3. Deduzir créditos e logar
-    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
-    // simultânea, o resultado não é entregue.
-    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "voice", GEMINI_MODEL))) {
-      return NextResponse.json(
-        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
-        { status: 403 }
-      )
-    }
+    await hold.commit("voice", GEMINI_MODEL)
 
     return NextResponse.json({
       transcription: finalData.transcription,
@@ -138,5 +140,7 @@ Regras:
       { error: "Erro ao processar voz com IA", details: error.message },
       { status: 500 }
     )
+  } finally {
+    await hold?.release()
   }
 }

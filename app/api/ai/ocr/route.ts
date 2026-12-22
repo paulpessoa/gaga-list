@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
-import { chargeCredits } from "@/lib/agent/server"
+import { holdCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, parseGeminiImage, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -12,6 +12,7 @@ import { getGeminiApiKey, parseGeminiImage, GEMINI_MODEL } from "@/lib/ai-utils"
  * a dependência do OpenAI GPT-4o-mini. Mesma API key, menor custo operacional.
  */
 export async function POST(request: Request) {
+  let hold: Awaited<ReturnType<typeof holdCredits>> = null
   try {
     const supabase = await createClient()
     const {
@@ -63,6 +64,15 @@ export async function POST(request: Request) {
     const genAI = new GoogleGenerativeAI(apiKey)
     const model = genAI.getGenerativeModel({ model: GEMINI_MODEL })
 
+    // Reserva os grãos antes de chamar a IA (devolvidos no finally se falhar).
+    hold = await holdCredits(supabase as any, user.id, requiredCredits)
+    if (!hold) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
+
     const result = await model.generateContent([
       {
         text: `Você é um especialista em extração de dados (OCR). Leia esta imagem de lista de compras e transforme em dados estruturados.
@@ -84,15 +94,7 @@ Não inclua explicações ou markdown. Retorne APENAS o JSON puro.`
     const items = parsed.items || []
     const suggested_title = parsed.suggested_title || "Lista via Foto"
 
-    // 3. Deduzir créditos e logar
-    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
-    // simultânea, o resultado não é entregue.
-    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "ocr", GEMINI_MODEL))) {
-      return NextResponse.json(
-        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
-        { status: 403 }
-      )
-    }
+    await hold.commit("ocr", GEMINI_MODEL)
 
     return NextResponse.json({ items, suggested_title })
   } catch (error: any) {
@@ -101,6 +103,7 @@ Não inclua explicações ou markdown. Retorne APENAS o JSON puro.`
       { error: "Erro ao extrair lista da foto", details: error.message },
       { status: 500 }
     )
+  } finally {
+    await hold?.release()
   }
 }
-
