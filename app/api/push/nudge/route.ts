@@ -16,7 +16,7 @@ if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { type, targetUserId, senderName, email, invitedBy, listId } = body
+    const { type, targetUserId, senderName, listId } = body
     const supabase = await createClient()
 
     // FLUXO 1: Buzinada (Nudge)
@@ -45,32 +45,6 @@ export async function POST(request: Request) {
         urgency: 'high'
       })
       return NextResponse.json({ success: true })
-    }
-
-    // FLUXO 2: Convite por E-mail (Referral)
-    if (type === 'invite_referral') {
-      if (!email || !invitedBy) {
-        return NextResponse.json({ error: 'Dados insuficientes para convite' }, { status: 400 })
-      }
-
-      // Registrar na tabela de convites pendentes para o bônus futuro
-      // Note: Aqui usamos a tabela 'pending_invitations' mas com uma flag ou sem list_id
-      // para indicar que é um convite global do app.
-      const { error } = await (supabase
-        .from('pending_invitations') as any)
-        .upsert({
-          email: email.toLowerCase(),
-          invited_by: invitedBy,
-        }, { onConflict: 'email' })
-
-      if (error) {
-        console.error('Erro ao registrar convite:', error)
-        return NextResponse.json({ error: 'Erro ao registrar convite' }, { status: 500 })
-      }
-
-      // Aqui dispararíamos um e-mail real via Resend/SendGrid no futuro.
-      // Por enquanto, apenas confirmamos o registro do referral.
-      return NextResponse.json({ success: true, message: 'Referral registrado' })
     }
 
     return NextResponse.json({ error: 'Tipo de ação inválido' }, { status: 400 })
