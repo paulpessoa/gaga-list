@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
-import { chargeCredits } from "@/lib/agent/server"
+import { holdCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, parseGeminiImage, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -13,6 +13,7 @@ import { getGeminiApiKey, parseGeminiImage, GEMINI_MODEL } from "@/lib/ai-utils"
  * único provedor (Google) e uma única chave de API.
  */
 export async function POST(request: Request) {
+  let hold: Awaited<ReturnType<typeof holdCredits>> = null
   try {
     const supabase = await createClient()
     const {
@@ -64,6 +65,15 @@ export async function POST(request: Request) {
     const genAI = new GoogleGenerativeAI(apiKey)
     const model = genAI.getGenerativeModel({ model: GEMINI_MODEL })
 
+    // Reserva os grãos antes de chamar a IA (devolvidos no finally se falhar).
+    hold = await holdCredits(supabase as any, user.id, requiredCredits)
+    if (!hold) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
+
     const result = await model.generateContent([
       {
         text: `Identifique este produto de supermercado na imagem.
@@ -88,15 +98,7 @@ Não inclua explicações ou blocos de código markdown. Retorne APENAS o JSON p
     const parsed = JSON.parse(content)
     const finalData = parsed.data || parsed
 
-    // Deduzir créditos e logar
-    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
-    // simultânea, o resultado não é entregue.
-    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "vision", GEMINI_MODEL))) {
-      return NextResponse.json(
-        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
-        { status: 403 }
-      )
-    }
+    await hold.commit("vision", GEMINI_MODEL)
 
     return NextResponse.json({ data: finalData })
   } catch (error: any) {
@@ -105,6 +107,7 @@ Não inclua explicações ou blocos de código markdown. Retorne APENAS o JSON p
       { error: "Erro ao analisar imagem com IA", details: error.message },
       { status: 500 }
     )
+  } finally {
+    await hold?.release()
   }
 }
-

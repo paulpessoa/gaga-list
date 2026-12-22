@@ -27,6 +27,13 @@ export async function chargeCredits(
   feature: string,
   model: string
 ): Promise<boolean> {
+  if (!(await debitCredits(supabase, userId, cost))) return false
+  await supabase.from("ai_usage_logs").insert({ user_id: userId, feature, cost, model_used: model })
+  return true
+}
+
+/** Compare-and-set do saldo, sem registrar uso. */
+async function debitCredits(supabase: SupabaseClient<any>, userId: string, cost: number): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: profile } = await supabase.from("profiles").select("credits").eq("id", userId).single()
     if (!profile) return false
@@ -39,8 +46,48 @@ export async function chargeCredits(
     if (error) return false
     if (!updated?.length) continue // saldo mudou entre a leitura e o débito
 
-    await supabase.from("ai_usage_logs").insert({ user_id: userId, feature, cost, model_used: model })
     return true
   }
   return false
+}
+
+/**
+ * Reserva os grãos ANTES de chamar a IA, para que pedidos simultâneos com pouco saldo
+ * não gerem custo sem pagamento. Use commit() quando entregar o resultado e release()
+ * no finally: se não houve commit, o valor volta para o usuário.
+ */
+export async function holdCredits(supabase: SupabaseClient<any>, userId: string, cost: number) {
+  if (!(await debitCredits(supabase, userId, cost))) return null
+  let settled = false
+  return {
+    async commit(feature: string, model: string) {
+      settled = true
+      await supabase.from("ai_usage_logs").insert({ user_id: userId, feature, cost, model_used: model })
+    },
+    async release() {
+      if (settled) return
+      settled = true
+      await refundCredits(userId, cost)
+    }
+  }
+}
+
+/** Só o servidor (service_role) pode aumentar o saldo. */
+async function refundCredits(userId: string, cost: number) {
+  const { supabaseServerClient } = await import("@/lib/supabase/server")
+  const admin = supabaseServerClient as unknown as SupabaseClient<any>
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: profile } = await admin.from("profiles").select("credits").eq("id", userId).single()
+    if (!profile) break
+    const current = profile.credits ?? 0
+    const { data: updated, error } = await admin
+      .from("profiles")
+      .update({ credits: current + cost })
+      .eq("id", userId)
+      .eq("credits", current)
+      .select("id")
+    if (error) break
+    if (updated?.length) return
+  }
+  console.error("REFUND ERROR: não foi possível devolver os grãos", { userId, cost })
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
-import { chargeCredits } from "@/lib/agent/server"
+import { holdCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -13,6 +13,7 @@ import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
  * simplificando a gestão de secrets e reduzindo dependências externas.
  */
 export async function POST(request: Request) {
+  let hold: Awaited<ReturnType<typeof holdCredits>> = null
   try {
     const supabase = await createClient()
     const {
@@ -54,6 +55,15 @@ export async function POST(request: Request) {
     const genAI = new GoogleGenerativeAI(apiKey)
     const model = genAI.getGenerativeModel({ model: GEMINI_MODEL })
 
+    // Reserva os grãos antes de chamar a IA (devolvidos no finally se falhar).
+    hold = await holdCredits(supabase as any, user.id, requiredCredits)
+    if (!hold) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
+
     const result = await model.generateContent(
       `Você é um chef e nutricionista falando Português do Brasil.
 Com base no produto abaixo, retorne um JSON com:
@@ -68,20 +78,13 @@ Retorne APENAS o JSON puro, sem blocos de código markdown.`
     const rawText = result.response.text().replace(/```json|```/g, "").trim()
     const parsed = JSON.parse(rawText)
 
-    // 3. Deduzir créditos e logar
-    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
-    // simultânea, o resultado não é entregue.
-    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "suggestion", GEMINI_MODEL))) {
-      return NextResponse.json(
-        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
-        { status: 403 }
-      )
-    }
+    await hold.commit("suggestion", GEMINI_MODEL)
 
     return NextResponse.json(parsed)
   } catch (error: any) {
     console.error("SUGGESTION ERROR:", error)
     return NextResponse.json({ error: error.message }, { status: 500 })
+  } finally {
+    await hold?.release()
   }
 }
-

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { createClient } from "@/lib/supabase/server"
 import { SettingsService } from "@/services/settings.service"
-import { chargeCredits } from "@/lib/agent/server"
+import { holdCredits } from "@/lib/agent/server"
 import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
 
 /**
@@ -16,6 +16,7 @@ import { getGeminiApiKey, GEMINI_MODEL } from "@/lib/ai-utils"
  * @returns {Promise<NextResponse>} - Resposta JSON com as receitas geradas ou erro.
  */
 export async function POST(request: Request) {
+  let hold: Awaited<ReturnType<typeof holdCredits>> = null
   try {
     const supabase = await createClient()
     const {
@@ -86,6 +87,15 @@ export async function POST(request: Request) {
          "instructions" (array de strings).`
         : `Sugira uma receita detalhada para: "${items[0]}". (Resto do protocolo de segurança mantido)...`
 
+    // Reserva os grãos antes de chamar a IA (devolvidos no finally se falhar).
+    hold = await holdCredits(supabase as any, user.id, requiredCredits)
+    if (!hold) {
+      return NextResponse.json(
+        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
+        { status: 403 }
+      )
+    }
+
     console.log("Gerando conteúdo com Gemini...")
     const result = await model.generateContent(prompt)
     const response = await result.response
@@ -109,15 +119,7 @@ export async function POST(request: Request) {
       ) // Status 200 para o front tratar a mensagem
     }
 
-    // 3. Deduzir créditos e logar
-    // Débito atômico depois da IA: se o saldo já foi gasto por outra chamada
-    // simultânea, o resultado não é entregue.
-    if (!(await chargeCredits(supabase as any, user.id, requiredCredits, "recipe", GEMINI_MODEL))) {
-      return NextResponse.json(
-        { error: `Energia insuficiente. Você precisa de ${requiredCredits} grão(s).` },
-        { status: 403 }
-      )
-    }
+    await hold.commit("recipe", GEMINI_MODEL)
 
     return NextResponse.json(parsedData)
   } catch (error: any) {
@@ -129,5 +131,7 @@ export async function POST(request: Request) {
       },
       { status: 500 }
     )
+  } finally {
+    await hold?.release()
   }
 }
